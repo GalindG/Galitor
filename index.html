@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<link rel="icon" href="assets/ICONOMD.ico">
+<title>Galitor — Editor Markdown</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;600&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="styles.css?v=20261103-math">
+</head>
+<body data-theme="hielo">
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">◈</span>
+    <div class="brand-text">
+      <strong>Galitor</strong>
+      <small>Editor + visualizador Markdown · definitivo</small>
+    </div>
+  </div>
+
+  <div class="topbar-actions">
+    <button id="btnSidebar" class="btn btn-icon" type="button" title="Mostrar/ocultar documentos">☰</button>
+    <button id="btnNuevo" class="btn btn-primary" type="button" title="Nuevo documento">＋ Nuevo</button>
+    <button id="btnAbrirCarpeta" class="btn" type="button" title="Abrir una carpeta del disco">📂 Abrir carpeta</button>
+    <label class="btn" for="fileImport" title="Importar archivos .md">⬆ Importar</label>
+    <input id="fileImport" type="file" accept=".md,.markdown,.txt,.json" multiple hidden>
+    <button id="btnGuardar" class="btn" type="button" title="Guardar (Ctrl+S)">💾 Guardar</button>
+
+    <div class="dropdown">
+      <button class="btn" id="btnExport" type="button">⬇ Exportar ▾</button>
+      <div class="dropdown-menu" id="exportMenu">
+        <button type="button" data-export="md">Documento .md</button>
+        <button type="button" data-export="html">Documento .html</button>
+        <button type="button" data-export="txt">Texto plano .txt</button>
+        <button type="button" data-export="json">Biblioteca completa .json</button>
+      </div>
+    </div>
+
+    <select id="themeSelect" class="select" title="Tema de colores">
+      <option value="hielo">❄ Azul hielo</option>
+      <option value="naranja">🔥 Naranja / Negro</option>
+      <option value="morado">🟣 Morado / Negro</option>
+      <option value="verde">🌿 Verde / Negro</option>
+      <option value="rojo">🍷 Rojo / Negro</option>
+      <option value="claro">☀ Claro</option>
+      <option value="aero">💧 Frutiger Aero</option>
+    </select>
+
+    <button id="btnRutas" class="btn" type="button" title="Configurar rutas de documentos e imágenes">⚙ Rutas</button>
+
+    <div class="view-switch" role="group" aria-label="Vista">
+      <button id="viewEditor" type="button" data-view="editor" title="Solo editor">✎</button>
+      <button id="viewSplit" type="button" data-view="split" class="active" title="Editor + vista previa">◫</button>
+      <button id="viewPreview" type="button" data-view="preview" title="Solo vista previa">◉</button>
+    </div>
+  </div>
+</header>
+
+<div class="workspace view-split" id="workspace">
+
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-head">
+      <span>DOCUMENTOS</span>
+      <button id="btnRefresh" class="mini-btn" type="button" title="Recargar DOCUMENTOS/">⟳</button>
+    </div>
+    <input id="searchDocs" class="search" type="search" placeholder="Buscar documento…" autocomplete="off">
+    <nav id="docTree" class="doc-tree" aria-label="Árbol de documentos"></nav>
+    <p class="sidebar-hint">
+      Arrastra archivos <code>.md</code> sobre la página, o pulsa <strong>Abrir carpeta</strong> para leer una carpeta real del disco.
+    </p>
+  </aside>
+
+  <div class="splitter" id="splitSidebar" role="separator" aria-orientation="vertical" title="Arrastra para redimensionar el panel"></div>
+
+  <main class="editor-pane">
+
+    <div class="editor-head">
+      <input id="docTitle" class="doc-title-input" type="text" placeholder="Título del documento">
+      <div class="edit-mode-switch" role="group" aria-label="Modo de edición">
+        <button type="button" data-mode="md" class="active" title="Editar Markdown puro">✎ Markdown</button>
+        <button type="button" data-mode="visual" title="Editar visualmente (WYSIWYG)">🖼 Visual</button>
+      </div>
+      <div class="editor-meta">
+        <span id="docPath" class="doc-path">—</span>
+        <span id="wordCount" class="word-count">0 palabras</span>
+        <button id="btnEliminar" class="mini-btn danger" type="button" title="Eliminar documento">🗑</button>
+      </div>
+    </div>
+
+    <div class="toolbar" id="toolbar">
+
+      <button type="button" id="btnToolbarToggle" class="tool-toggle" title="Mostrar/ocultar la barra de herramientas">🎨 Herramientas ▾</button>
+
+      <div class="tool-group">
+        <select id="blockSelect" class="select small" title="Estilo de bloque">
+          <option value="p">Párrafo</option>
+          <option value="h1">Título 1</option>
+          <option value="h2">Título 2</option>
+          <option value="h3">Título 3</option>
+          <option value="h4">Título 4</option>
+          <option value="quote">Cita</option>
+          <option value="pre">Código</option>
+        </select>
+      </div>
+
+      <div class="tool-group">
+        <button type="button" data-cmd="bold" title="Negrita (Ctrl+B)"><b>B</b></button>
+        <button type="button" data-cmd="italic" title="Cursiva (Ctrl+I)"><i>I</i></button>
+        <button type="button" data-cmd="strike" title="Tachado"><s>S</s></button>
+        <button type="button" data-cmd="code" title="Código en línea"><code>&lt;&gt;</code></button>
+      </div>
+
+      <div class="tool-group">
+        <label class="color-label" title="Color del texto">A
+          <input id="fgColor" type="color" value="#ff8a3d">
+        </label>
+        <button type="button" id="btnTextColor" title="Aplicar color al texto">Color</button>
+        <label class="color-label" title="Color de resaltado">▮
+          <input id="bgColor" type="color" value="#7c3aed">
+        </label>
+        <button type="button" id="btnHighlight" title="Resaltar texto">Resaltar</button>
+      </div>
+
+      <div class="tool-group">
+        <select id="fontSelect" class="select small" title="Tipo de letra">
+          <option value="">Fuente…</option>
+          <option value="Inter, sans-serif">Inter (moderna)</option>
+          <option value="Space Grotesk, sans-serif">Space Grotesk</option>
+          <option value="Playfair Display, serif">Playfair (serif)</option>
+          <option value="Georgia, serif">Georgia (clásica)</option>
+          <option value="JetBrains Mono, monospace">Monoespaciada</option>
+          <option value="Comic Sans MS, cursive">Cursiva informal</option>
+        </select>
+        <select id="sizeSelect" class="select small" title="Tamaño de letra">
+          <option value="">Tamaño…</option>
+          <option value="0.85em">Pequeño</option>
+          <option value="1em">Normal</option>
+          <option value="1.25em">Grande</option>
+          <option value="1.6em">Muy grande</option>
+          <option value="2.2em">Enorme</option>
+        </select>
+      </div>
+
+      <div class="tool-group">
+        <button type="button" data-cmd="align-left" title="Alinear izquierda">⇤</button>
+        <button type="button" data-cmd="align-center" title="Centrar">↔</button>
+        <button type="button" data-cmd="align-right" title="Alinear derecha">⇥</button>
+        <button type="button" data-cmd="align-justify" title="Justificar">≡</button>
+      </div>
+
+      <div class="tool-group">
+        <button type="button" data-cmd="ul" title="Lista">• Lista</button>
+        <button type="button" data-cmd="ol" title="Lista numerada">1. Lista</button>
+        <button type="button" data-cmd="task" title="Lista de tareas">☑ Tareas</button>
+        <button type="button" data-cmd="quote" title="Cita">❝ Cita</button>
+      </div>
+
+      <div class="tool-group">
+        <button type="button" data-cmd="link" title="Enlace (Ctrl+K)">🔗 Enlace</button>
+        <button type="button" id="btnImageUrl" title="Insertar imagen desde internet">🖼 Imagen URL</button>
+        <button type="button" id="btnImagesFolder" title="Elegir/recordar la carpeta del proyecto (la que contiene index.html)">📁 Carpeta del proyecto</button>
+        <button type="button" data-cmd="table" title="Insertar tabla">▦ Tabla</button>
+        <button type="button" data-cmd="codeblock" title="Bloque de código">⌨ Código</button>
+        <button type="button" data-cmd="hr" title="Separador">― Línea</button>
+      </div>
+
+    </div>
+
+    <div class="panes">
+      <div class="editor-slot">
+        <textarea id="editor" class="editor" spellcheck="true" placeholder="Escribe aquí en Markdown…"></textarea>
+        <div id="visualEditor" class="visual-editor markdown-body" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true"></div>
+      </div>
+      <div class="splitter" id="splitEditor" role="separator" aria-orientation="vertical" title="Arrastra para redimensionar editor / vista previa"></div>
+      <div id="preview" class="preview markdown-body" aria-live="polite"></div>
+    </div>
+
+    <div class="statusbar">
+      <span id="statusSave">Listo</span>
+      <span id="statusCursor">Línea 1, col 1</span>
+      <span id="statusDocs">0 documentos</span>
+    </div>
+
+  </main>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<div id="imgModal" class="modal-overlay" aria-hidden="true">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="imgModalTitle">
+    <h3 id="imgModalTitle">Insertar imagen desde URL</h3>
+    <label class="modal-field">Enlace de la imagen
+      <input id="imgUrl" type="url" placeholder="https://ejemplo.com/imagen.png" autocomplete="off">
+    </label>
+    <label class="modal-field">Texto alternativo
+      <input id="imgAlt" type="text" placeholder="descripción de la imagen" autocomplete="off">
+    </label>
+    <label class="modal-check">
+      <input id="imgDownload" type="checkbox" checked> Descargar a la carpeta <code>imagenes/</code> del proyecto
+    </label>
+    <p class="modal-hint">La primera vez te pedirá elegir la <b>carpeta del proyecto</b> (la que contiene <code>index.html</code>, p. ej. <b>Galitor</b>); se recordará.</p>
+    <p class="modal-status" id="imgStatus"></p>
+    <div class="modal-actions">
+      <button type="button" id="imgCancel" class="btn">Cancelar</button>
+      <button type="button" id="imgInsertBtn" class="btn btn-primary">Insertar</button>
+    </div>
+  </div>
+</div>
+
+<div id="rutasModal" class="modal-overlay" aria-hidden="true">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="rutasTitle">
+    <h3 id="rutasTitle">Rutas del proyecto</h3>
+    <label class="modal-field">Carpeta de documentos (dentro del proyecto)
+      <input id="rutaDocs" type="text" placeholder="DOCUMENTOS" autocomplete="off">
+    </label>
+    <label class="modal-field">Carpeta de imágenes (fija, junto a index.html)
+      <input id="rutaImgs" type="text" value="imagenes" readonly>
+    </label>
+    <label class="modal-check">
+      <input id="rutasReemplazar" type="checkbox"> Reemplazar la biblioteca con la carpeta
+    </label>
+    <p class="modal-hint">Las imágenes se guardan en <code>imagenes/</code> al lado de <code>index.html</code>, así funcionan en cualquier equipo. Una sola vez elige la carpeta del proyecto (la que contiene <code>index.html</code>); después no se volverá a preguntar.</p>
+    <p class="modal-status" id="rutasStatus"></p>
+    <div class="modal-actions">
+      <button type="button" id="rutasConectar" class="btn">🔌 Conectar carpeta</button>
+      <button type="button" id="rutasCargar" class="btn">📂 Cargar documentos</button>
+      <button type="button" id="rutasGuardar" class="btn btn-primary">Guardar</button>
+      <button type="button" id="rutasCancelar" class="btn">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<script src="vendor/katex/katex.min.js"></script>
+<script src="app.js?v=20261103-math"></script>
+</body>
+</html>
