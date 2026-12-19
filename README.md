@@ -1,4 +1,4 @@
-# Galitor
+# <img src="assets/galitor.png" width="48" alt=""> Galitor
 
 **Galitor** es un editor y visualizador de Markdown para Windows, ligero y portable, con vista previa en vivo, editor visual, organización por carpetas, temas, matemáticas con KaTeX e inserción de imágenes.
 
@@ -10,10 +10,11 @@ Hecho por **Guillermo Galindo López**.
 
 - **Markdown + vista previa en vivo** en un diseño dividido.
 - **Editor visual** para dar formato sin escribir la sintaxis a mano.
-- **Árbol de documentos** con carpetas y búsqueda instantánea.
-- **Crear, importar, guardar y eliminar** documentos desde la propia aplicación.
-- **Guardado automático** en la biblioteca y guardado en disco al usar el servidor local.
-- **Exportar** a:
+- **Árbol de documentos** con búsqueda, carpetas anidadas y animaciones que respetan la preferencia de movimiento reducido.
+- **Índice** para saltar a cualquier título del documento y **modo de concentración** con el botón ⛶. Pulsa Esc para salir.
+- **Nuevo** crea documentos y carpetas. Puedes importar archivos y quitar documentos de la biblioteca sin borrar los originales del disco.
+- **Borradores locales** en el navegador. Pulsa **Guardar** para escribir los cambios en disco.
+- **Exportación disponible en varios formatos**
   - Markdown (`.md`)
   - HTML (`.html`)
   - Texto plano (`.txt`)
@@ -28,7 +29,8 @@ Hecho por **Guillermo Galindo López**.
   - En línea con `$...$`
   - En bloque con `$$...$$`
 - **Imágenes**:
-  - Insertar por URL
+  - Insertar desde el equipo o por URL
+  - Ajustar el ancho del 10 al 100 % en la vista previa o en Visual y restaurar el tamaño original
   - Pegar desde el portapapeles
   - Arrastrar y soltar archivos
   - Descargar automáticamente a `imagenes/`
@@ -66,7 +68,7 @@ Hecho por **Guillermo Galindo López**.
 
 ## Instalación en Windows
 
-1. Descarga **`Galitor-Setup-1.0.0.exe`** desde [Releases](https://github.com/GalindG/Galitor/releases/latest).
+1. Descarga el instalador de la última versión publicada desde [Releases](https://github.com/GalindG/Galitor/releases/latest).
 2. Ejecuta el instalador.
 3. Marca o desmarca **“Crear un acceso directo en el escritorio”** según prefieras.
 4. Al terminar, Galitor aparecerá en el menú Inicio y en **Aplicaciones instaladas** de Windows.
@@ -82,33 +84,28 @@ El desinstalador se registra automáticamente en Windows y también aparece en e
 
 ## Dónde se guardan los documentos
 
-Galitor guarda la biblioteca y la configuración del usuario en:
+El lanzador crea la biblioteca en la carpeta **Documentos** del usuario, incluso cuando Windows la ha redirigido a OneDrive.
 
 ```text
-%APPDATA%\Galitor
-```
-
-Dentro encontrarás:
-
-```text
-%APPDATA%\Galitor\
-├── config.json
-├── DOCUMENTOS\
-│   └── bienvenida.md
+Documentos\Galitor\
+├── bienvenida.md
 └── imagenes\
 ```
 
-Los `.md` que agregues a `DOCUMENTOS\` aparecerán en el árbol de la izquierda, incluidas sus subcarpetas. Las imágenes se guardan en `imagenes\` para que los documentos sigan funcionando en otro equipo.
+La configuración de la aplicación instalada sigue en `%APPDATA%\Galitor\config.json`. Si usabas la ruta predeterminada, la primera apertura copia los documentos y las imágenes anteriores sin borrar originales ni sobrescribir archivos existentes. Las rutas personalizadas se mantienen.
+
+Para escribir en disco usa el lanzador o ejecuta `editor.py`. Al abrir `index.html` directamente, el navegador necesita autorización para escribir en una carpeta.
 
 ## Cómo se usa
 
 1. Abre Galitor desde el menú Inicio o el acceso directo del escritorio.
 2. Escribe en el panel izquierdo o cambia a **Visual** para editar con formato.
-3. Usa **Nuevo** para crear un documento, **Abrir carpeta** para cargar una carpeta real del disco o **Importar** para añadir archivos.
+3. Usa **Nuevo** para elegir documento o carpeta y su ubicación. Usa **Abrir carpeta** para cargar una carpeta real del disco o **Importar** para añadir archivos.
 4. Pulsa **Guardar** o `Ctrl + S` para guardar el documento actual.
 5. Usa **Exportar** para descargar el documento en `.md`, `.html` o `.txt`, o toda la biblioteca en `.json`.
 6. Cambia el tema desde el selector de temas de la barra superior.
-7. Para insertar una imagen, usa **Imagen URL**, pega una imagen desde el portapapeles o arrástrala sobre la ventana.
+7. En **Insertar**, elige **Imagen** para abrir un archivo o **Imagen web** para usar una URL. También puedes pegar o arrastrar una imagen.
+8. Haz clic en la imagen y mueve el control de ancho. Galitor guarda el tamaño con una etiqueta HTML `<img width="…%">` dentro del Markdown. Algunos lectores externos pueden ignorar el ancho.
 
 ### Ejecutar desde el código
 
@@ -118,13 +115,14 @@ También puedes ejecutar Galitor desde el código fuente:
 python editor.py
 ```
 
-Se abrirá el servidor local en `http://127.0.0.1:8756/` y el navegador predeterminado.
+Se abrirá el servidor local en `http://127.0.0.1:8756/` y el navegador predeterminado. Si vuelves a abrir la misma versión desde esa ubicación, Galitor reutiliza el servidor. Al cerrar la última pestaña o ventana, espera cuatro segundos antes de liberar el puerto para permitir recargas.
 
 ## Estructura del proyecto
 
 ```text
 Galitor/
 ├── assets/
+│   ├── galitor.png
 │   └── ICONOMD.ico
 ├── DOCUMENTOS/
 │   ├── bienvenida.md
@@ -156,8 +154,8 @@ Requisitos:
 Compilar el ejecutable:
 
 ```powershell
-pyinstaller --noconfirm --clean --onefile --noconsole ^
-  --name Galitor --icon assets\ICONOMD.ico ^
+pyinstaller --noconfirm --clean --onefile --noconsole `
+  --name Galitor --icon assets\ICONOMD.ico `
   --distpath dist --workpath build\pyinstaller editor.py
 ```
 
@@ -174,7 +172,7 @@ Compilar el instalador:
 El resultado queda en:
 
 ```text
-dist\Galitor-Setup-1.0.0.exe
+dist\Galitor-Setup-1.1.1.exe
 ```
 
 ## Notas

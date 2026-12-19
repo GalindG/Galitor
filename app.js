@@ -511,6 +511,32 @@
      local (lectura/escritura/descarga) y NO hace falta ningún permiso. */
   var MODO_SERVIDOR = false;
 
+  function trackWindow() {
+    let socket, retry, active = true;
+    function connect() {
+      if (!active || socket) return;
+      const url = new URL("/api/window", location.href);
+      url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+      const current = socket = new WebSocket(url);
+      current.onclose = () => {
+        if (socket !== current) return;
+        socket = null;
+        if (active) retry = setTimeout(connect, 750);
+      };
+    }
+    window.addEventListener("pagehide", () => {
+      active = false;
+      clearTimeout(retry);
+      socket?.close();
+      socket = null;
+    });
+    window.addEventListener("pageshow", () => {
+      active = true;
+      connect();
+    });
+    connect();
+  }
+
   async function probarServidor() {
     if (!(location.protocol === "http:" || location.protocol === "https:")) {
       return false;
@@ -520,6 +546,7 @@
       if (!r.ok) return false;
       var h = await r.json();
       if (!h || !h.ok) return false;
+      if (h.app === "galitor" && h.instance) trackWindow();
       try {
         var rc = await fetch("api/config", { cache: "no-store" });
         if (rc.ok) {
@@ -590,7 +617,7 @@
       var payload = {};
       Object.keys(state.docs).forEach(function (k) {
         var d = state.docs[k];
-        payload[k] = { path: d.path, title: d.title, content: d.content, folder: d.folder, updated: d.updated };
+        payload[k] = { path: d.path, title: d.title, content: d.content, folder: d.folder, draft: d.draft, updated: d.updated };
       });
       localStorage.setItem(LS_DOCS, JSON.stringify(payload));
       return true;
@@ -679,20 +706,32 @@
   /* ==========================================================
      3. ÁRBOL DE DOCUMENTOS CON CARPETAS
      ========================================================== */
+  let folders = new Set(), selectedFolder = "";
+  const collapsed = new Set();
+  let visualTimer;
+
   function buildTreeData() {
-    var root = { name: "", folders: {}, files: [] };
-    Object.keys(state.docs).forEach(function (path) {
-      var doc = state.docs[path];
-      var parts = path.split("/");
-      var file = parts.pop();
-      var node = root;
-      parts.forEach(function (part) {
-        if (!node.folders[part]) node.folders[part] = { name: part, folders: {}, files: [] };
-        node = node.folders[part];
-      });
-      node.files.push({ path: path, name: file, doc: doc });
-    });
+    const branch = path => ({ path, folders: Object.create(null), files: [] });
+    const root = branch("");
+    function ensure(path) {
+      let node = root;
+      for (const part of path.split("/").filter(Boolean)) {
+        const key = node.path ? node.path + "/" + part : part;
+        node = node.folders[part] ||= branch(key);
+      }
+      return node;
+    }
+    folders.forEach(ensure);
+    for (const [path, doc] of Object.entries(state.docs)) {
+      ensure(folderOf(path)).files.push({ path, name: baseName(path), doc });
+    }
     return root;
+  }
+
+  function selectFolder(path) {
+    selectedFolder = path;
+    $("#rootFolder").textContent = "⌂　Galitor" + (path ? " / " + path : "");
+    $$(".tree-folder", els.docTree).forEach(el => el.classList.toggle("selected", el.dataset.folder === path));
   }
 
   function renderTree(filter) {
@@ -718,9 +757,10 @@
 
       var icon = document.createElement("span");
       icon.className = "ficon";
-      icon.textContent = "📄";
+      icon.textContent = "MD";
 
-      var name = document.createElement("span");
+      var name = document.createElement("button");
+      name.type = "button";
       name.className = "fname";
       name.textContent = item.doc.title || baseName(item.path);
 
@@ -744,7 +784,10 @@
     function walk(node, container) {
       Object.keys(node.folders).sort().forEach(function (fn) {
         var child = node.folders[fn];
-        var folderEl = document.createElement("div");
+        var folderEl = document.createElement("button");
+        folderEl.dataset.folder = child.path;
+        folderEl.title = child.path;
+        folderEl.type = "button";
         folderEl.className = "tree-folder";
 
         var chev = document.createElement("span");
@@ -753,7 +796,7 @@
 
         var icon = document.createElement("span");
         icon.className = "ficon";
-        icon.textContent = "📁";
+        icon.setAttribute("aria-hidden", "true");
 
         var label = document.createElement("span");
         label.className = "folder-name";
@@ -766,12 +809,28 @@
         var kids = document.createElement("div");
         kids.className = "tree-children";
 
+        function expand(open) {
+          folderEl.setAttribute("aria-expanded", open);
+          folderEl.classList.toggle("collapsed", !open);
+          kids.classList.toggle("hidden", !open);
+        }
+        expand(query || !collapsed.has(child.path));
         folderEl.addEventListener("click", function () {
-          folderEl.classList.toggle("collapsed");
-          kids.classList.toggle("hidden");
+          selectFolder(child.path);
+          if (kids.classList.contains("hidden")) collapsed.delete(child.path);
+          else collapsed.add(child.path);
+          expand(!collapsed.has(child.path));
         });
 
         walk(child, kids);
+        if (query && !kids.childElementCount && !child.path.toLowerCase().includes(query)) return;
+        if (!kids.childElementCount) {
+          const add = document.createElement("button");
+          add.className = "empty-folder";
+          add.textContent = "＋ Crear aquí";
+          add.onclick = () => { selectFolder(child.path); newDoc(); };
+          kids.append(add);
+        }
         container.appendChild(folderEl);
         container.appendChild(kids);
       });
@@ -785,6 +844,7 @@
     }
 
     walk(data, tree);
+    selectFolder(selectedFolder);
 
     if (tree.children.length === 0) {
       var msg = document.createElement("p");
@@ -806,6 +866,7 @@
     if (!els.preview || !els.editor) return;
     els.preview.innerHTML = renderMarkdown(els.editor.value);
     addHeadingIds(els.preview);
+    renderOutline();
     addCopyButtons(els.preview);
   }
 
@@ -820,8 +881,13 @@
   function openDoc(path) {
     var doc = state.docs[path];
     if (!doc) { showToast("Documento no encontrado", "error"); return; }
+    flushVisual();
+    if (state.dirty) saveLibrary();
     state.current = path;
-    state.dirty = false;
+    selectFolder(folderOf(path));
+    state.dirty = !!doc.draft;
+    $("#imageSize").hidden = true;
+    [els.editor, els.preview, els.visualEditor].forEach(el => el.scrollTop = 0);
     if (els.docTitle) els.docTitle.value = doc.title;
     if (els.docPath) els.docPath.textContent = path;
     if (els.editor) els.editor.value = doc.content;
@@ -829,23 +895,106 @@
     updatePreview();
     updateWordCount();
     renderTree(els.searchDocs ? els.searchDocs.value : "");
-    setStatus("Abierto: " + path);
+    setStatus(state.dirty ? "Borrador local · " + path : "Abierto: " + path);
   }
 
-  function newDoc() {
-    var path = "documento.md", n = 2;
-    while (state.docs[path]) { path = "documento-" + n + ".md"; n++; }
-    var content = "# Nuevo documento\n\nEscribe aquí tu contenido en **Markdown**.\n";
-    addDoc(path, content, { title: "Nuevo documento" });
-    saveLibrary();
-    openDoc(path);
-    if (els.editor) { els.editor.focus(); els.editor.setSelectionRange(0, 0); els.editor.scrollTop = 0; }
-    showToast("Documento creado");
+  function flushVisual() {
+    if (!visualTimer) return;
+    clearTimeout(visualTimer);
+    visualTimer = null;
+    if (editMode === "visual") syncVisualToMarkdown();
+  }
+
+  function newDoc(kind) {
+    const parent = $("#createParent");
+    parent.replaceChildren(new Option("Galitor", ""));
+    function collect(node) {
+      Object.keys(node.folders).sort().forEach(key => {
+        const child = node.folders[key];
+        parent.add(new Option("Galitor / " + child.path, child.path));
+        collect(child);
+      });
+    }
+    collect(buildTreeData());
+    parent.value = selectedFolder;
+    if (parent.selectedIndex < 0) parent.selectedIndex = 0;
+    $("#createForm").elements.kind.value = kind === "folder" ? "folder" : "doc";
+    $("#createName").value = "";
+    $("#createName").setCustomValidity("");
+    $("#createDialog").showModal();
+    $("#createName").focus();
+  }
+
+  async function createItem(event) {
+    event.preventDefault();
+    const form = event.currentTarget, input = $("#createName");
+    const folder = form.elements.kind.value === "folder";
+    const name = folder ? input.value.trim() : input.value.trim().replace(/\.md$/i, "");
+    const parent = $("#createParent").value;
+    const path = (parent ? parent + "/" : "") + name + (folder ? "" : ".md");
+    const content = "# " + name + "\n\n";
+    function fail(message) {
+      input.setCustomValidity(message);
+      input.reportValidity();
+    }
+    if (!name || /[\\/:*?"<>|]|[. ]$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name) ||
+        (folder && /^(imagenes|\.git|node_modules|__pycache__|cache)$/i.test(name))) {
+      return fail("Elige un nombre válido para Windows.");
+    }
+    if ([...Object.keys(state.docs), ...Array.from($("#createParent").options, o => o.value)]
+        .some(p => _claveRuta(p) === _claveRuta(path))) return fail("Ese nombre ya existe aquí.");
+    const submit = form.querySelector('[type="submit"]');
+    submit.disabled = true;
+    try {
+      if (MODO_SERVIDOR) {
+        const result = await apiPost(folder ? "api/folder" : "api/write", { path, content, create: true });
+        if (!result?.ok) throw Error();
+      } else if (folder) {
+        let dir = await ensureProjectDir(false);
+        if (dir) {
+          for (const part of (Config.documentos + "/" + path).split("/").filter(Boolean)) {
+            dir = await dir.getDirectoryHandle(part, {create:true});
+          }
+        } else {
+          localStorage.setItem("galitor.folders", JSON.stringify([...folders, path]));
+        }
+      }
+    } catch {
+      return fail("No se pudo crear. Revisa el nombre, los permisos y si ya existe.");
+    } finally {
+      submit.disabled = false;
+    }
+    flushVisual();
+    $("#createDialog").close();
+    $("#documentsTab").click();
+    els.searchDocs.value = "";
+    for (const key of collapsed) if (path.startsWith(key + "/")) collapsed.delete(key);
+    if (folder) {
+      folders.add(path);
+      selectFolder(path);
+      renderTree("");
+      els.workspace.classList.remove("sidebar-hidden");
+    } else {
+      addDoc(path, content);
+      saveLibrary();
+      openDoc(path);
+      if (matchMedia("(max-width:900px)").matches) els.workspace.classList.add("sidebar-hidden");
+      if (els.workspace.classList.contains("view-preview")) applyView("split");
+      if (editMode === "md") {
+        els.editor.focus();
+        els.editor.setSelectionRange(content.length, content.length);
+      } else els.visualEditor.focus();
+    }
+    const item = $(folder ? ".tree-folder.selected" : ".tree-file.active", els.docTree);
+    item?.classList.add("created");
+    item?.scrollIntoView({block:"nearest"});
+    showToast(folder ? "Carpeta creada" : "Documento creado");
   }
 
   function deleteDoc(path) {
     if (!state.docs[path]) return;
-    if (!confirm("¿Eliminar «" + path + "»? Esta acción no se puede deshacer.")) return;
+    if (!confirm("¿Quitar «" + path + "» de la biblioteca? Se perderán los cambios sin guardar. El archivo en disco se conserva.")) return;
+    flushVisual();
     delete state.docs[path];
     if (state.current === path) {
       var keys = Object.keys(state.docs);
@@ -857,12 +1006,14 @@
         if (els.docTitle) els.docTitle.value = "";
         if (els.docPath) els.docPath.textContent = "—";
         if (els.preview) els.preview.innerHTML = "";
+        els.visualEditor.replaceChildren();
+        renderOutline();
         updateWordCount();
       }
     }
     saveLibrary();
     renderTree(els.searchDocs ? els.searchDocs.value : "");
-    showToast("Documento eliminado", "warn");
+    showToast("Documento retirado de la biblioteca", "warn");
   }
 
   var _guardando = false;
@@ -874,22 +1025,29 @@
     }
     _guardando = true;
     try {
-      if (editMode === "visual") syncVisualToMarkdown();
+      flushVisual();
       var doc = state.docs[state.current];
       doc.content = els.editor ? els.editor.value : doc.content;
       var typed = els.docTitle ? els.docTitle.value.trim() : "";
       doc.title = typed || titleFrom(doc.content, baseName(doc.path));
       doc.updated = Date.now();
-      state.dirty = false;
+      const snapshot = doc.content;
       var ok = saveLibrary();
       renderTree(els.searchDocs ? els.searchDocs.value : "");
       if (ok) setStatus("Guardado " + new Date().toLocaleTimeString());
       var rutaDisco = "";
       try { rutaDisco = await _guardarEnDisco(); } catch (e) {}
-      if (rutaDisco) {
+      if (rutaDisco && doc.content === snapshot) {
+        doc.draft = false;
+        saveLibrary();
+        if (state.current !== doc.path) return;
+        state.dirty = false;
         setStatus("Guardado en disco: " + rutaDisco);
         showToast("Guardado en disco");
-      } else if (ok) {
+      } else if (!rutaDisco && MODO_SERVIDOR) {
+        setStatus("No se pudo guardar en disco.");
+        showToast("Error de guardado. Exporta el archivo para conservarlo.", "error");
+      } else if (!rutaDisco && ok) {
         setStatus("Guardado (navegador). Conecta la carpeta en «⚙ Rutas» para escribir el .md en disco.");
         showToast("Guardado en el navegador");
       }
@@ -982,7 +1140,7 @@
   function onEditorInput() {
     if (!state.current || !state.docs[state.current]) return;
     state.docs[state.current].content = els.editor.value;
-    state.dirty = true;
+    state.docs[state.current].draft = state.dirty = true;
     updatePreview();
     updateWordCount();
     setStatus("Editando…");
@@ -1157,7 +1315,7 @@
   }
 
   function exportAs(kind) {
-    if (editMode === "visual") syncVisualToMarkdown();
+    flushVisual();
     if (kind === "json") {
       descargar("biblioteca.json", JSON.stringify(state.docs, null, 2), "application/json");
       showToast("Biblioteca exportada"); return;
@@ -1259,6 +1417,7 @@
     if (els.docTitle) {
       els.docTitle.addEventListener("input", function () {
         if (!state.current || !state.docs[state.current]) return;
+        state.docs[state.current].draft = state.dirty = true;
         state.docs[state.current].title = els.docTitle.value.trim() || baseName(state.current);
         state.docs[state.current].updated = Date.now();
         renderTree(els.searchDocs ? els.searchDocs.value : "");
@@ -1274,10 +1433,11 @@
       b.addEventListener("click", function () { setEditMode(b.getAttribute("data-mode")); });
     });
     if (els.visualEditor) {
-      var _tVisual = null;
+
       els.visualEditor.addEventListener("input", function () {
-        clearTimeout(_tVisual);
-        _tVisual = setTimeout(function () {
+        clearTimeout(visualTimer);
+        visualTimer = setTimeout(function () {
+          visualTimer = null;
           try { renderRawMathInVisual(); } catch (e) {}
           syncVisualToMarkdown();
           setStatus("Editando… (visual)");
@@ -1358,14 +1518,19 @@
         if (v === "quote") runCommand("quote");
         else if (v === "pre") runCommand("codeblock");
         else if (/^h[1-4]$/.test(v)) {
-          prefixLines("");
           var ta = els.editor;
-          var s = ta.selectionStart;
-          var lineStart = ta.value.lastIndexOf("\n", s - 1) + 1;
-          ta.setRangeText("#".repeat(+v.charAt(1)) + " ", lineStart, lineStart, "end");
+          var lineStart = ta.value.lastIndexOf("\n", ta.selectionStart - 1) + 1;
+          var old = ta.value.slice(lineStart).match(/^#{1,6}[ \t]+/);
+          ta.setRangeText("#".repeat(+v.charAt(1)) + " ", lineStart, lineStart + (old ? old[0].length : 0), "end");
           onEditorInput();
         } else {
-          prefixLines("");
+          const editor = els.editor;
+          const start = editor.value.lastIndexOf("\n", editor.selectionStart - 1) + 1;
+          const marker = editor.value.slice(start).match(/^#{1,6}[ \t]+/);
+          if (marker) {
+            editor.setRangeText("", start, start + marker[0].length, "end");
+            onEditorInput();
+          }
         }
         blockSelect.value = "p";
       });
@@ -1569,6 +1734,7 @@
     });
 
     window.addEventListener("beforeunload", function () {
+      flushVisual();
       if (state.dirty) saveLibrary();
     });
 
@@ -1608,13 +1774,159 @@
      ========================================================== */
   /* ---- Barra de herramientas plegable ---- */
   var LS_TOOLS = "galitor:tools:v1";
+  function renderOutline() {
+    const nav = $("#outline");
+    if (nav.hidden) return;
+    nav.replaceChildren();
+    const headings = $$("h1,h2,h3,h4,h5,h6", els.preview);
+    if (!headings.length) nav.textContent = "Añade un título con # para verlo aquí.";
+    headings.forEach((heading, index) => {
+      const button = document.createElement("button");
+      button.textContent = heading.textContent;
+      button.style.paddingLeft = (12 * Number(heading.tagName[1])) + "px";
+      button.onclick = () => {
+        if (matchMedia("(max-width:900px)").matches) els.workspace.classList.add("sidebar-hidden");
+        if (editMode === "visual") {
+          $$("h1,h2,h3,h4,h5,h6", els.visualEditor)[index]?.scrollIntoView({block:"start"});
+        } else {
+          if (els.workspace.classList.contains("view-editor")) applyView("split");
+          heading.scrollIntoView({block:"start"});
+        }
+        $$(".active", nav).forEach(el => el.classList.remove("active"));
+        button.classList.add("active");
+      };
+      nav.append(button);
+    });
+  }
+
+  function imageMarkup(img) {
+    const src = img.getAttribute("src") || "";
+    const alt = img.alt.replace(/[\[\]]/g, "");
+    const width = img.getAttribute("width");
+    if (width || /[\s)]/.test(src)) {
+      const clean = document.createElement("img");
+      clean.setAttribute("src", src);
+      clean.alt = alt;
+      if (img.title) clean.title = img.title;
+      if (width) clean.setAttribute("width", width);
+      return clean.outerHTML;
+    }
+    return "![" + alt + "](" + src + (img.title ? ' "' + img.title + '"' : "") + ")";
+  }
+
+  function setupImageSize() {
+    const bar = $("#imageSize"), slider = $("input", bar), output = $("output", bar);
+    let target, source, match;
+    function close() {
+      bar.hidden = true;
+      target?.classList.remove("sizing");
+      target = null;
+    }
+    function resize(value) {
+      if (!target?.isConnected) return close();
+      if (value) target.setAttribute("width", value);
+      else target.removeAttribute("width");
+      output.value = value || "Auto";
+    }
+    function commit() {
+      if (!target?.isConnected) return close();
+      if (els.visualEditor.contains(target)) {
+        syncVisualToMarkdown();
+      } else {
+        if (els.editor.value !== source) return close();
+        const next = imageMarkup(target);
+        els.editor.setRangeText(next, match.index, match.index + match[0].length, "preserve");
+        const index = $$("img", els.preview).indexOf(target);
+        onEditorInput();
+        target = $$("img", els.preview)[index];
+        target?.classList.add("sizing");
+        match[0] = next;
+        source = els.editor.value;
+      }
+    }
+    document.addEventListener("click", e => {
+      if (bar.contains(e.target)) return;
+      close();
+      const img = e.target.closest("#visualEditor img, #preview img");
+      if (!img) return;
+      e.preventDefault();
+      if (els.preview.contains(img)) {
+        // Conserva el Markdown circundante, incluso si hay imágenes repetidas.
+        source = els.editor.value;
+        const tokens = source.matchAll(/^\s*\x60{3}[\s\S]*?^\s*\x60{3}|\x60[^\x60\n]+\x60|!\[[^\]\n]*\]\([^\s)]+(?:\s+"[^"]*")?\)|<img\b[^>]*>/gim);
+        const images = Array.from(tokens).filter(m => /^[!<]/.test(m[0]));
+        match = images[$$("img", els.preview).indexOf(img)];
+        if (!match || images.length !== $$("img", els.preview).length ||
+            !match[0].includes(img.getAttribute("src")) && !match[0].includes(escapeHtml(img.getAttribute("src")))) {
+          return showToast("Usa el modo Visual para ajustar esta imagen.");
+        }
+      }
+      target = img;
+      target.classList.add("sizing");
+      slider.value = Math.round(100 * img.clientWidth / img.parentElement.clientWidth);
+      output.value = img.getAttribute("width") || "Auto";
+      bar.hidden = false;
+    });
+    slider.oninput = () => resize(slider.value + "%");
+    slider.onchange = commit;
+    $("#naturalSize").onclick = () => { resize(""); commit(); close(); };
+    $("#finishSize").onclick = close;
+    document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+    $("#imageFileBtn").onclick = () => $("#imageFile").click();
+    $("#imageFile").onchange = e => {
+      if (e.target.files[0]) procesarImagenPegada(e.target.files[0]);
+      e.target.value = "";
+    };
+  }
+
+  function setupStudio() {
+    setupImageSize();
+    $("#createForm").onsubmit = createItem;
+    $("#cancelCreate").onclick = () => $("#createDialog").close();
+    $("#createForm").oninput = () => $("#createName").setCustomValidity("");
+    $("#newFolder").onclick = () => newDoc("folder");
+    $("#rootFolder").onclick = () => selectFolder("");
+    function sidebar(index) {
+      $("#documentsTab").classList.toggle("active", !index);
+      $("#outlineTab").classList.toggle("active", index);
+      els.docTree.hidden = els.searchDocs.hidden = $("#rootFolder").hidden = index;
+      $("#outline").hidden = !index;
+      renderOutline();
+    }
+    $("#outlineTab").onclick = () => sidebar(true);
+    $("#documentsTab").onclick = () => sidebar(false);
+    $("#focusMode").onclick = () => document.body.classList.toggle("focus-mode");
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) document.body.classList.remove("focus-mode");
+    });
+    const compact = matchMedia("(max-width:900px)");
+    const adaptSidebar = () => els.workspace.classList.toggle("sidebar-hidden", compact.matches);
+    adaptSidebar();
+    compact.addEventListener("change", adaptSidebar);
+    els.docTree.addEventListener("click", e => {
+      if (compact.matches && e.target.closest(".tree-file")) els.workspace.classList.add("sidebar-hidden");
+    });
+    const tabs = $$("[data-tools]");
+    function showTools(tab) {
+      tabs.forEach(b => b.classList.toggle("active", b === tab));
+      $$(".tool-group").forEach(group => {
+        const category = group.querySelector("#fgColor,#fontSelect,[data-cmd=align-left]") ? "style"
+          : group.querySelector("#btnImageUrl") ? "insert" : "format";
+        group.hidden = tab.dataset.tools !== category;
+      });
+    }
+    tabs.forEach(tab => tab.onclick = () => showTools(tab));
+    showTools(tabs[0]);
+  }
+
   function setupToolbarToggle() {
     var tb = document.getElementById("toolbar");
     var btn = document.getElementById("btnToolbarToggle");
     if (!tb || !btn) return;
     function aplicar(plegada) {
       tb.classList.toggle("collapsed", !!plegada);
-      btn.textContent = plegada ? "🎨 Herramientas ▸" : "🎨 Herramientas ▾";
+      btn.textContent = plegada ? "Herramientas ▸" : "⌃";
+      btn.setAttribute("aria-expanded", !plegada);
     }
     var plegada = false;
     try { plegada = localStorage.getItem(LS_TOOLS) === "0"; } catch (e) {}
@@ -1871,6 +2183,10 @@
 
   function _insertarImagenEnEditor(src, mdRuta, alt) {
     alt = alt || "imagen";
+    if (MODO_SERVIDOR && Config.documentos === "DOCUMENTOS" && mdRuta.startsWith("imagenes/")) {
+      // La imagen también debe abrirse fuera de Galitor desde un .md anidado.
+      src = mdRuta = "../".repeat(state.current.split("/").length - 1) + mdRuta;
+    }
     if (editMode === "visual" && els.visualEditor) {
       els.visualEditor.focus();
       try {
@@ -1880,7 +2196,10 @@
       } catch (e) {}
       syncVisualToMarkdown();
     } else if (els.editor) {
-      var md = "![" + String(alt).replace(/[\[\]]/g, "") + "](" + mdRuta + ")";
+      const image = document.createElement("img");
+      image.setAttribute("src", mdRuta);
+      image.alt = alt;
+      var md = imageMarkup(image);
       var pos = els.editor.selectionStart;
       els.editor.setRangeText(md, pos, els.editor.selectionEnd, "end");
       els.editor.focus();
@@ -1963,13 +2282,10 @@
 
     if (MODO_SERVIDOR) {
       try {
-        var d = await apiPost("api/write", { path: rel, content: contenido });
+        var d = await apiPost("api/write", { path: doc.path, content: contenido });
         if (!d || !d.ok) return "";
         var real = String(d.path || "").replace(/\\/g, "/");
-        if (base && real.indexOf(base + "/") === 0) {
-          real = real.slice(base.length + 1);
-        }
-        if (real && real !== doc.path) {
+        if (real && real !== doc.path && state.current === doc.path) {
           _rekeyDoc(state.current, real);
           doc.path = real;
           doc.folder = folderOf(real);
@@ -2091,12 +2407,15 @@
   }
 
   async function cargarDocsDesdeCarpeta(reemplazar) {
+    const foundFolders = new Set();
     var recogidos = [];
     if (MODO_SERVIDOR) {
       try {
         var r = await fetch("api/list", { cache: "no-store" });
         var d = r.ok ? await r.json() : null;
-        recogidos = (d && Array.isArray(d.docs)) ? d.docs : [];
+        if (!d?.ok) throw Error("No se pudo leer la biblioteca");
+        (d.folders || []).forEach(path => foundFolders.add(path));
+        recogidos = d.docs;
       } catch (e) {
         return { ok: false, motivo: e.message };
       }
@@ -2110,7 +2429,8 @@
           dir = await dir.getDirectoryHandle(partes[i], { create: false });
         }
         async function rec(handle, prefix, depth) {
-          if (depth > 6) return;
+          if (prefix) foundFolders.add(prefix);
+          if (depth > 32) return;
           for await (var e of handle.values()) {
             if (e.kind === "file" && /\.(md|markdown|txt)$/i.test(e.name)) {
               try {
@@ -2133,6 +2453,8 @@
       }
     }
 
+    folders = foundFolders;
+    flushVisual();
     if (reemplazar) {
       state.docs = {};
       state.current = null;
@@ -2151,9 +2473,11 @@
     });
     recogidos = Object.keys(porClave).map(function (k) { return porClave[k]; });
 
+    const drafts = new Set(Object.keys(state.docs).filter(k => state.docs[k].draft).map(_claveRuta));
     var added = 0;
     recogidos.forEach(function (item) {
       var clave = _claveRuta(item.path);
+      if (drafts.has(clave)) return;
       Object.keys(state.docs).forEach(function (k) {
         if (k !== item.path && _claveRuta(k) === clave) {
           if (state.current === k) state.current = item.path;
@@ -2264,7 +2588,7 @@
         else if (tag === "del" || tag === "s" || tag === "strike") s += "~~" + inner + "~~";
         else if (tag === "code") s += "`" + inner + "`";
         else if (tag === "a") s += "[" + inner + "](" + (n.getAttribute("href") || "") + ")";
-        else if (tag === "img") s += "![" + (n.getAttribute("alt") || "") + "](" + (n.getAttribute("src") || "") + ")";
+        else if (tag === "img") s += imageMarkup(n);
         else if (tag === "br") s += "\n";
         else if (tag === "span") {
           var st = n.getAttribute("style");
@@ -2378,9 +2702,13 @@
           }
           for (var li = 0; li < lis.length; li++) {
             var tt = inline(lis[li]).trim();
+            const task = lis[li].querySelector("input[type=checkbox]");
+            if (task) tt = (task.checked ? "[x] " : "[ ] ") + tt;
             listLines.push((tag === "ol" ? (idx++) + ". " : "- ") + tt);
           }
           if (listLines.length) partes.push(listLines.join("\n"));
+        } else if (tag === "img") {
+          partes.push(imageMarkup(n));
         } else if (tag === "hr") {
           partes.push("---");
         } else if (tag === "table") {
@@ -2420,7 +2748,7 @@
     els.editor.value = md;
     if (state.current && state.docs[state.current]) {
       state.docs[state.current].content = md;
-      state.dirty = true;
+      state.docs[state.current].draft = state.dirty = true;
     }
     updateWordCount();
     updatePreview();
@@ -2494,6 +2822,7 @@
     mode = (mode === "visual") ? "visual" : "md";
     if (!inicial && mode === editMode) return;
     var ws = els.workspace;
+    $("#imageSize").hidden = true;
     if (mode === "visual") {
       if (inicial) {
         if (ws && ws.classList.contains("view-preview")) vistaAntesVisual = "preview";
@@ -2509,7 +2838,7 @@
       if (els.visualEditor) els.visualEditor.style.display = "block";
       applyView("editor", false);
     } else {
-      if (editMode === "visual" && !inicial) syncVisualToMarkdown();
+      if (editMode === "visual" && !inicial) flushVisual();
       if (els.visualEditor) els.visualEditor.style.display = "none";
       if (els.editor) els.editor.style.display = "";
       if (!inicial) applyView(vistaAntesVisual || "split");
@@ -2686,12 +3015,70 @@
     });
   }
 
+  // Aplica el tema antes de pintar la cabecera, incluso con el servidor ocupado.
+  try { document.body.dataset.theme = localStorage.getItem(LS_THEME) || "hielo"; } catch {}
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  if (!motion.matches && Element.prototype.animate) document.body.classList.add("opening");
+
+  function animateBrand() {
+    if (!document.body.classList.contains("opening")) return;
+    const brand = $(".brand"), mark = $(".brand-mark"), word = $(".brand-text");
+    const curtain = document.createElement("div");
+    curtain.className = "intro-curtain";
+    curtain.setAttribute("aria-hidden", "true");
+    brand.before(curtain);
+
+    const box = brand.getBoundingClientRect();
+    const scale = Math.min(2.45, innerWidth * .78 / box.width);
+    const x = (innerWidth - box.width) / 2 - box.left;
+    const y = (innerHeight - box.height) / 2 - box.top;
+    const center = "translate(" + x + "px," + y + "px) scale(" + scale + ")";
+    const shift = (box.width - mark.offsetWidth) / 2;
+    const ease = "cubic-bezier(.22,.85,.25,1)";
+    const travel = "cubic-bezier(.67,.02,.24,1)";
+    const animations = [];
+    function play(element, frames) {
+      animations.push(element.animate(frames, {duration:1750, fill:"both"}));
+    }
+    const events = new AbortController();
+    function finish() {
+      events.abort();
+      animations.forEach(animation => animation.cancel());
+      curtain.remove();
+      document.body.classList.remove("opening");
+    }
+    play(brand, [
+      {transform:center}, {offset:.59, transform:center, easing:travel},
+      {transform:"translate(0,0) scale(1)"}
+    ]);
+    play(mark, [
+      {opacity:0, transform:"translateX(" + shift + "px) scale(.55)", easing:ease},
+      {offset:.22, opacity:1, transform:"translateX(" + shift + "px) scale(1.08)", easing:ease},
+      {offset:.28, transform:"translateX(" + shift + "px)", easing:ease},
+      {offset:.54, transform:"translateX(0)"}, {opacity:1, transform:"translateX(0)"}
+    ]);
+    play(word, [
+      {opacity:0, transform:"translateX(-85%)", clipPath:"inset(0 0 0 100%)"},
+      {offset:.27, opacity:0, transform:"translateX(-85%)", clipPath:"inset(0 0 0 100%)", easing:ease},
+      {offset:.55, opacity:1, transform:"translateX(0)", clipPath:"inset(0)"},
+      {opacity:1, transform:"translateX(0)", clipPath:"inset(0)"}
+    ]);
+    play(curtain, [{opacity:1}, {offset:.6, opacity:1, easing:travel}, {opacity:0}]);
+    animations[0].onfinish = finish;
+    for (const type of ["pointerdown", "keydown", "resize"]) {
+      window.addEventListener(type, finish, {capture:true, signal:events.signal});
+    }
+    motion.addEventListener("change", finish, {signal:events.signal});
+  }
+
   async function init() {
+    animateBrand();
     bind();
     cargarConfigLocal();
     try { await probarServidor(); } catch (e) {}
     setupSplitters();
     setupToolbarToggle();
+    setupStudio();
 
     if (!MODO_SERVIDOR) {
       // Migración silenciosa: traer imágenes de subcarpetas a imagenes/ (raíz).
@@ -2708,6 +3095,9 @@
       } catch (e) {}
     }
 
+    if (!MODO_SERVIDOR) {
+      try { folders = new Set(JSON.parse(localStorage.getItem("galitor.folders") || "[]")); } catch {}
+    } else $("#btnImagesFolder").hidden = true;
     var saved = loadLibrary();
     if (saved) {
       Object.keys(saved).forEach(function (k) {
@@ -2718,6 +3108,7 @@
           title: d.title || baseName(k),
           content: d.content || "",
           folder: d.folder || folderOf(k),
+          draft: !!d.draft,
           updated: d.updated || Date.now()
         };
       });
@@ -2748,7 +3139,7 @@
       // El lanzador ya da acceso total: cargar documentos sin permisos.
       try {
         var r = await cargarDocsDesdeCarpeta(false);
-        if (r.ok) setStatus("Servidor local · " + Config.documentos);
+        if (r.ok && !state.dirty) setStatus(Config.documentos === "DOCUMENTOS" ? "Documentos / Galitor" : Config.documentos);
       } catch (e) {}
     } else {
       // Doble clic (file://): reconectar sola la carpeta recordada (1 permiso

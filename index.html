@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' https://cdn.jsdelivr.net https://unpkg.com; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
@@ -12,26 +13,24 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;600&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
-<link rel="stylesheet" href="styles.css?v=20261103-math">
+<link rel="stylesheet" href="styles.css?v=glass-4">
 </head>
 <body data-theme="hielo">
+<script src="app.js?v=glass-4"></script>
 
 <header class="topbar">
   <div class="brand">
-    <span class="brand-mark">◈</span>
-    <div class="brand-text">
-      <strong>Galitor</strong>
-      <small>Editor + visualizador Markdown · definitivo</small>
-    </div>
+    <span class="brand-mark"><img src="assets/galitor.png" alt=""></span>
+    <strong class="brand-text">Galitor</strong>
   </div>
 
   <div class="topbar-actions">
     <button id="btnSidebar" class="btn btn-icon" type="button" title="Mostrar/ocultar documentos">☰</button>
-    <button id="btnNuevo" class="btn btn-primary" type="button" title="Nuevo documento">＋ Nuevo</button>
-    <button id="btnAbrirCarpeta" class="btn" type="button" title="Abrir una carpeta del disco">📂 Abrir carpeta</button>
+    <button id="btnNuevo" class="btn btn-primary" type="button" title="Crear documento o carpeta">＋ Nuevo</button>
+    <button id="btnAbrirCarpeta" class="btn" type="button" title="Abrir una carpeta del disco">Abrir carpeta</button>
     <label class="btn" for="fileImport" title="Importar archivos .md">⬆ Importar</label>
     <input id="fileImport" type="file" accept=".md,.markdown,.txt,.json" multiple hidden>
-    <button id="btnGuardar" class="btn" type="button" title="Guardar (Ctrl+S)">💾 Guardar</button>
+    <button id="btnGuardar" class="btn" type="button" title="Guardar (Ctrl+S)">Guardar</button>
 
     <div class="dropdown">
       <button class="btn" id="btnExport" type="button">⬇ Exportar ▾</button>
@@ -67,14 +66,15 @@
 
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-head">
-      <span>DOCUMENTOS</span>
-      <button id="btnRefresh" class="mini-btn" type="button" title="Recargar DOCUMENTOS/">⟳</button>
+      <button id="documentsTab" class="active">Archivos</button>
+      <button id="outlineTab">Índice</button>
+      <button id="newFolder" class="mini-btn" title="Nueva carpeta" aria-label="Nueva carpeta">＋</button>
+      <button id="btnRefresh" class="mini-btn" type="button" title="Actualizar biblioteca">⟳</button>
     </div>
     <input id="searchDocs" class="search" type="search" placeholder="Buscar documento…" autocomplete="off">
     <nav id="docTree" class="doc-tree" aria-label="Árbol de documentos"></nav>
-    <p class="sidebar-hint">
-      Arrastra archivos <code>.md</code> sobre la página, o pulsa <strong>Abrir carpeta</strong> para leer una carpeta real del disco.
-    </p>
+    <nav id="outline" aria-label="Índice del documento" hidden></nav>
+    <button id="rootFolder" title="Crear en la raíz">⌂　Galitor</button>
   </aside>
 
   <div class="splitter" id="splitSidebar" role="separator" aria-orientation="vertical" title="Arrastra para redimensionar el panel"></div>
@@ -88,6 +88,7 @@
         <button type="button" data-mode="visual" title="Editar visualmente (WYSIWYG)">🖼 Visual</button>
       </div>
       <div class="editor-meta">
+        <button class="mini-btn" id="focusMode" title="Concentración (Esc para salir)">⛶</button>
         <span id="docPath" class="doc-path">—</span>
         <span id="wordCount" class="word-count">0 palabras</span>
         <button id="btnEliminar" class="mini-btn danger" type="button" title="Eliminar documento">🗑</button>
@@ -98,6 +99,11 @@
 
       <button type="button" id="btnToolbarToggle" class="tool-toggle" title="Mostrar/ocultar la barra de herramientas">🎨 Herramientas ▾</button>
 
+      <div class="tool-tabs" role="group" aria-label="Herramientas">
+        <button type="button" data-tools="format" class="active">Texto</button>
+        <button type="button" data-tools="style">Estilo</button>
+        <button type="button" data-tools="insert">Insertar</button>
+      </div>
       <div class="tool-group">
         <select id="blockSelect" class="select small" title="Estilo de bloque">
           <option value="p">Párrafo</option>
@@ -163,9 +169,11 @@
       </div>
 
       <div class="tool-group">
-        <button type="button" data-cmd="link" title="Enlace (Ctrl+K)">🔗 Enlace</button>
-        <button type="button" id="btnImageUrl" title="Insertar imagen desde internet">🖼 Imagen URL</button>
-        <button type="button" id="btnImagesFolder" title="Elegir/recordar la carpeta del proyecto (la que contiene index.html)">📁 Carpeta del proyecto</button>
+        <button type="button" data-cmd="link" title="Enlace (Ctrl+K)">Enlace</button>
+        <button type="button" id="imageFileBtn">▧ Imagen</button>
+        <input id="imageFile" type="file" accept="image/*" hidden>
+        <button type="button" id="btnImageUrl" title="Insertar imagen desde internet">Imagen web</button>
+        <button type="button" id="btnImagesFolder" title="Elegir/recordar la carpeta del proyecto (la que contiene index.html)">Proyecto</button>
         <button type="button" data-cmd="table" title="Insertar tabla">▦ Tabla</button>
         <button type="button" data-cmd="codeblock" title="Bloque de código">⌨ Código</button>
         <button type="button" data-cmd="hr" title="Separador">― Línea</button>
@@ -191,6 +199,26 @@
   </main>
 </div>
 
+<dialog id="createDialog" aria-labelledby="createTitle">
+  <form id="createForm">
+    <h2 id="createTitle">Crear en Galitor</h2>
+    <div class="create-type">
+      <label><input type="radio" name="kind" value="doc" checked> Documento .md</label>
+      <label><input type="radio" name="kind" value="folder"> Carpeta</label>
+    </div>
+    <label>Nombre<input id="createName" required maxlength="120" autocomplete="off" autofocus></label>
+    <label>Ubicación<select id="createParent"></select></label>
+    <div class="modal-actions">
+      <button type="button" class="btn" id="cancelCreate">Cancelar</button>
+      <button class="btn btn-primary" type="submit">Crear</button>
+    </div>
+  </form>
+</dialog>
+<div id="imageSize" hidden>
+  <label>Ancho <input type="range" min="10" max="100" step="1" aria-label="Ancho de imagen"></label>
+  <output></output><button class="btn" id="naturalSize">Original</button>
+  <button class="mini-btn" id="finishSize" aria-label="Aceptar tamaño">✓</button>
+</div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <div id="imgModal" class="modal-overlay" aria-hidden="true">
@@ -205,7 +233,7 @@
     <label class="modal-check">
       <input id="imgDownload" type="checkbox" checked> Descargar a la carpeta <code>imagenes/</code> del proyecto
     </label>
-    <p class="modal-hint">La primera vez te pedirá elegir la <b>carpeta del proyecto</b> (la que contiene <code>index.html</code>, p. ej. <b>Galitor</b>); se recordará.</p>
+    <p class="modal-hint">Selecciona la imagen en Visual o en la vista previa para cambiar su tamaño.</p>
     <p class="modal-status" id="imgStatus"></p>
     <div class="modal-actions">
       <button type="button" id="imgCancel" class="btn">Cancelar</button>
@@ -217,16 +245,16 @@
 <div id="rutasModal" class="modal-overlay" aria-hidden="true">
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="rutasTitle">
     <h3 id="rutasTitle">Rutas del proyecto</h3>
-    <label class="modal-field">Carpeta de documentos (dentro del proyecto)
+    <label class="modal-field">Carpeta de documentos
       <input id="rutaDocs" type="text" placeholder="DOCUMENTOS" autocomplete="off">
     </label>
-    <label class="modal-field">Carpeta de imágenes (fija, junto a index.html)
+    <label class="modal-field">Carpeta de imágenes
       <input id="rutaImgs" type="text" value="imagenes" readonly>
     </label>
     <label class="modal-check">
       <input id="rutasReemplazar" type="checkbox"> Reemplazar la biblioteca con la carpeta
     </label>
-    <p class="modal-hint">Las imágenes se guardan en <code>imagenes/</code> al lado de <code>index.html</code>, así funcionan en cualquier equipo. Una sola vez elige la carpeta del proyecto (la que contiene <code>index.html</code>); después no se volverá a preguntar.</p>
+    <p class="modal-hint">Con el lanzador, <code>DOCUMENTOS</code> corresponde a Documentos/Galitor. Otras rutas son relativas a la carpeta de datos. Al abrir index.html directamente, conecta el proyecto.</p>
     <p class="modal-status" id="rutasStatus"></p>
     <div class="modal-actions">
       <button type="button" id="rutasConectar" class="btn">🔌 Conectar carpeta</button>
@@ -238,6 +266,5 @@
 </div>
 
 <script src="vendor/katex/katex.min.js"></script>
-<script src="app.js?v=20261103-math"></script>
 </body>
 </html>

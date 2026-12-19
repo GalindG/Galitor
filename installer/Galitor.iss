@@ -1,5 +1,5 @@
 #define MyAppName "Galitor"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.1"
 #define MyAppPublisher "Guillermo Galindo López"
 #define MyAppURL "https://github.com/GalindG/Galitor"
 #define MyAppExeName "Galitor.exe"
@@ -17,7 +17,7 @@ DefaultGroupName=Galitor
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist
-OutputBaseFilename=Galitor-Setup-1.0.0
+OutputBaseFilename=Galitor-Setup-1.1.1
 SetupIconFile=ICONOMD.ico
 UninstallDisplayIcon={app}\Galitor.exe
 UninstallDisplayName=Galitor
@@ -28,9 +28,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=yes
 RestartApplications=no
-VersionInfoVersion=1.0.0.0
+VersionInfoVersion=1.1.1.0
 VersionInfoProductName=Galitor
-VersionInfoProductVersion=1.0.0
+VersionInfoProductVersion=1.1.1
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
@@ -43,10 +43,9 @@ Source: "..\dist\Galitor.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\index.html"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\styles.css"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\app.js"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\assets\galitor.png"; DestDir: "{app}\assets"; Flags: ignoreversion
 Source: "..\assets\ICONOMD.ico"; DestDir: "{app}\assets"; Flags: ignoreversion
 Source: "..\vendor\*"; DestDir: "{app}\vendor"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\DOCUMENTOS\bienvenida.md"; DestDir: "{userappdata}\Galitor\DOCUMENTOS"; Flags: onlyifdoesntexist uninsneveruninstall
-Source: "..\DOCUMENTOS\manifest.json"; DestDir: "{userappdata}\Galitor\DOCUMENTOS"; Flags: onlyifdoesntexist uninsneveruninstall
 
 [Icons]
 Name: "{group}\Galitor"; Filename: "{app}\Galitor.exe"; IconFilename: "{app}\Galitor.exe"; WorkingDir: "{app}"
