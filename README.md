@@ -4,6 +4,10 @@
 
 Hecho por **Guillermo Galindo López**.
 
+**[Descargar Galitor 1.1.3 para Windows x64](https://github.com/GalindG/Galitor/releases/download/v1.1.3/Galitor-Setup-1.1.3.exe)** · [Notas de la versión](https://github.com/GalindG/Galitor/releases/tag/v1.1.3) · [Cómo actualizar](#cómo-actualizar)
+
+La versión 1.1.3 incorpora el [Modo Presentación](#modo-presentación) y corrige un problema de caché que podía mezclar la cabecera antigua con los controles nuevos.
+
 ![Galitor - vista principal](docs/screenshots/01-principal.png)
 
 ## Características
@@ -49,11 +53,19 @@ Hecho por **Guillermo Galindo López**.
   - `Ctrl + K`: enlace
   - `Ctrl + S`: guardar
 
-## Capturas
+## Modo Presentación
 
-### Vista principal
+1. Abre un documento y selecciona **Solo vista previa** (◉) en la esquina superior derecha.
+2. Pulsa **Modo Presentación** junto al selector Markdown y Visual. El documento ocupa toda la pantalla con el tema elegido.
+3. Desplázate con la rueda del ratón o las teclas Av Pág y Re Pág. Para volver a la vista previa, pulsa **Esc** o haz doble clic.
 
-![Vista principal de Galitor](docs/screenshots/01-principal.png)
+Si el navegador bloquea la pantalla completa, Galitor oculta sus paneles dentro de la ventana. Para seguir escribiendo sin distracciones, usa el botón **Concentración**.
+
+![Botón Modo Presentación en la vista previa con el tema Frutiger Aero](docs/screenshots/05-vista-previa.png)
+
+![Documento a pantalla completa sin barras ni paneles](docs/screenshots/06-presentacion.png)
+
+## Más capturas
 
 ### Tema naranja
 
@@ -82,6 +94,14 @@ El instalador es por usuario, no necesita permisos de administrador y se instala
 ```
 
 El desinstalador se registra automáticamente en Windows y también aparece en el menú Inicio.
+
+## Cómo actualizar
+
+1. Guarda con **Ctrl + S** cada documento que tenga cambios pendientes. Los borradores del navegador pueden depender del puerto usado por la sesión.
+2. Cierra todas las pestañas y ventanas de Galitor. Espera unos segundos para que se detenga el servidor local.
+3. Ejecuta el instalador nuevo y abre Galitor desde el menú Inicio.
+
+**¿Todavía ves “Estudio Docs” o faltan controles?** Cierra las pestañas antiguas y abre la versión instalada desde el menú Inicio. Si usas una copia portátil, abre el ejecutable de la carpeta nueva. Si hace falta, pulsa **Ctrl + F5** para recargar la página. Evita borrar los datos del navegador si tienes borradores sin guardar.
 
 ## Dónde se guardan los documentos
 
@@ -116,7 +136,7 @@ También puedes ejecutar Galitor desde el código fuente:
 python editor.py
 ```
 
-Se abrirá el servidor local en `http://127.0.0.1:8756/` y el navegador predeterminado. Si vuelves a abrir la misma versión desde esa ubicación, Galitor reutiliza el servidor. Al cerrar la última pestaña o ventana, espera cuatro segundos antes de liberar el puerto para permitir recargas.
+El lanzador abre el navegador predeterminado y usa el primer puerto disponible de `127.0.0.1` entre 8756 y 8775. Si vuelves a abrir la misma versión desde esa ubicación, Galitor reutiliza el servidor. Al cerrar la última pestaña o ventana, espera cuatro segundos antes de liberar el puerto para permitir recargas.
 
 ## Estructura del proyecto
 
@@ -160,7 +180,9 @@ pyinstaller --noconfirm --clean --onefile --noconsole `
   --distpath dist --workpath build\pyinstaller editor.py
 ```
 
-Compilar el instalador:
+Para probar la versión portátil, coloca `Galitor.exe` en una carpeta junto a `index.html`, `styles.css`, `app.js`, `assets/` y `vendor/` de la misma versión. El ejecutable necesita esos archivos para mostrar la interfaz.
+
+Para compilar el instalador, ejecuta el comando que corresponda a tu instalación de Inno Setup.
 
 ```powershell
 # Instalación normal de Inno Setup
