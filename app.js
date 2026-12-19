@@ -1752,7 +1752,7 @@
       });
     });
     document.addEventListener("drop", function (e) {
-      if (!e.dataTransfer) return;
+      if (!e.dataTransfer || document.body.classList.contains("presenting")) return;
       var archivos = Array.prototype.slice.call(e.dataTransfer.files || []);
       if (!archivos.length) return;
       var imagenes = archivos.filter(function (f) {
@@ -1848,7 +1848,7 @@
       if (bar.contains(e.target)) return;
       close();
       const img = e.target.closest("#visualEditor img, #preview img");
-      if (!img) return;
+      if (!img || document.body.classList.contains("presenting")) return;
       e.preventDefault();
       if (els.preview.contains(img)) {
         // Conserva el Markdown circundante, incluso si hay imágenes repetidas.
@@ -1879,7 +1879,52 @@
     };
   }
 
+  function setupPresentation() {
+    const page = els.preview;
+    const button = $("#present");
+    const active = () => document.body.classList.contains("presenting");
+
+    function display(enabled) {
+      // Mantén el mismo bloque visible aunque cambie el ancho de la página.
+      const top = page.getBoundingClientRect().top;
+      const anchor = page.scrollTop > 0 && Array.from(page.children)
+        .find(block => block.getBoundingClientRect().bottom > top);
+      const offset = anchor && anchor.getBoundingClientRect().top - top;
+      document.body.classList.toggle("presenting", enabled);
+      if (anchor) {
+        const delta = anchor.getBoundingClientRect().top - page.getBoundingClientRect().top - offset;
+        page.scrollBy({top: delta, behavior: "instant"});
+      }
+      (enabled ? page : button).focus({preventScroll:true});
+    }
+
+    button.onclick = async () => {
+      display(true);
+      try {
+        await page.requestFullscreen({navigationUI:"hide"});
+      } catch {
+        // Si el navegador bloquea la pantalla completa, conserva la lectura sin paneles.
+      }
+    };
+    function exit() {
+      if (document.fullscreenElement === page) document.exitFullscreen();
+      else display(false);
+    }
+    document.addEventListener("fullscreenchange", () => {
+      if (active() && document.fullscreenElement !== page) display(false);
+    });
+    document.addEventListener("keydown", event => {
+      if (!active()) return;
+      if (event.key === "Escape") {
+        event.stopImmediatePropagation();
+        exit();
+      }
+    }, true);
+    page.addEventListener("dblclick", () => { if (active()) exit(); });
+  }
+
   function setupStudio() {
+    setupPresentation();
     setupImageSize();
     $("#createForm").onsubmit = createItem;
     $("#cancelCreate").onclick = () => $("#createDialog").close();
@@ -3072,6 +3117,14 @@
   }
 
   async function init() {
+    // Pestañas que conservan el HTML de una versión previa en el mismo puerto.
+    if (!$(".brand-mark img") || !$("#present")) {
+      document.body.classList.remove("opening");
+      if (location.protocol === "http:" && !location.search.includes("recargar=")) {
+        location.replace("index.html?recargar=" + Date.now());
+      }
+      return;
+    }
     animateBrand();
     bind();
     cargarConfigLocal();

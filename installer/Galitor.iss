@@ -1,5 +1,5 @@
 #define MyAppName "Galitor"
-#define MyAppVersion "1.1.1"
+#define MyAppVersion "1.1.3"
 #define MyAppPublisher "Guillermo Galindo López"
 #define MyAppURL "https://github.com/GalindG/Galitor"
 #define MyAppExeName "Galitor.exe"
@@ -17,7 +17,7 @@ DefaultGroupName=Galitor
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist
-OutputBaseFilename=Galitor-Setup-1.1.1
+OutputBaseFilename=Galitor-Setup-1.1.3
 SetupIconFile=ICONOMD.ico
 UninstallDisplayIcon={app}\Galitor.exe
 UninstallDisplayName=Galitor
@@ -28,9 +28,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=yes
 RestartApplications=no
-VersionInfoVersion=1.1.1.0
+VersionInfoVersion=1.1.3.0
 VersionInfoProductName=Galitor
-VersionInfoProductVersion=1.1.1
+VersionInfoProductVersion=1.1.3
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"

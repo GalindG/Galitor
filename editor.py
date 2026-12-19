@@ -23,7 +23,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 APP_NOMBRE = "Galitor"
-APP_VERSION = "1.1.1"
+APP_VERSION = "1.1.3"
+PAGINA = f"/index.html?v={APP_VERSION}"
 FROZEN = bool(getattr(sys, "frozen", False))
 RAIZ = (os.path.dirname(sys.executable) if FROZEN
         else os.path.dirname(os.path.abspath(__file__)))
@@ -70,6 +71,8 @@ Con el lanzador, tus archivos se guardan en `Documentos/Galitor`. Pulsa **Índic
 
 
 def _biblioteca():
+    if os.environ.get("GALITOR_DOCUMENTS"):
+        return Path(os.environ["GALITOR_DOCUMENTS"]).resolve()
     # CSIDL_PERSONAL respeta Documentos redirigido, incluso con OneDrive.
     if os.name == "nt":
         import ctypes
@@ -345,18 +348,19 @@ class Handler(SimpleHTTPRequestHandler):
             return _ruta_segura(rel, Path(DATOS) / "imagenes") or os.devnull
         return super().translate_path(path)
 
+    def _interfaz(self):
+        ruta = urllib.parse.urlsplit(getattr(self, "path", "")).path.lower()
+        return ruta == "/" or ruta.endswith((".html", ".js", ".css", ".ico", "/galitor.png"))
+
+    def send_head(self):
+        # No validar una página de otra instalación por su fecha de modificación.
+        if self._interfaz():
+            del self.headers["If-Modified-Since"]
+        return super().send_head()
+
     def end_headers(self):
-        # HTML/JS/CSS siempre frescos: evita que el navegador siga usando una
-        # versión antigua del editor (y de KaTeX) tras actualizar los archivos.
-        try:
-            ruta = urllib.parse.urlparse(self.path).path.lower()
-            if ruta.endswith((".html", ".js", ".css")):
-                self.send_header("Cache-Control",
-                                 "no-cache, no-store, must-revalidate")
-                self.send_header("Pragma", "no-cache")
-                self.send_header("Expires", "0")
-        except Exception:
-            pass
+        if self._interfaz():
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
         super().end_headers()
 
     def _json(self, codigo, obj):
@@ -533,7 +537,7 @@ def main():
     _configurar_salida()
     _asegurar_datos()
     puerto, servidor = _elegir_puerto()
-    url = "http://%s:%d/" % (HOST, puerto)
+    url = f"http://{HOST}:{puerto}{PAGINA}"
     if servidor is None:
         if os.environ.get("GALITOR_NO_BROWSER") != "1":
             webbrowser.open(url)

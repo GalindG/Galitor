@@ -7,20 +7,20 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<link rel="icon" href="assets/ICONOMD.ico">
+<link rel="icon" href="assets/ICONOMD.ico?v=1.1.3">
 <title>Galitor — Editor Markdown</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;600&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
-<link rel="stylesheet" href="styles.css?v=glass-4">
+<link rel="stylesheet" href="styles.css?v=1.1.3">
 </head>
 <body data-theme="hielo">
-<script src="app.js?v=glass-4"></script>
+<script src="app.js?v=1.1.3"></script>
 
 <header class="topbar">
   <div class="brand">
-    <span class="brand-mark"><img src="assets/galitor.png" alt=""></span>
+    <span class="brand-mark"><img src="assets/galitor.png?v=1.1.3" alt=""></span>
     <strong class="brand-text">Galitor</strong>
   </div>
 
@@ -87,6 +87,9 @@
         <button type="button" data-mode="md" class="active" title="Editar Markdown puro">✎ Markdown</button>
         <button type="button" data-mode="visual" title="Editar visualmente (WYSIWYG)">🖼 Visual</button>
       </div>
+      <button id="present" class="btn" type="button" title="Leer en pantalla completa · Esc o doble clic para salir">
+        <span aria-hidden="true">⛶</span> Modo Presentación
+      </button>
       <div class="editor-meta">
         <button class="mini-btn" id="focusMode" title="Concentración (Esc para salir)">⛶</button>
         <span id="docPath" class="doc-path">—</span>
@@ -187,7 +190,7 @@
         <div id="visualEditor" class="visual-editor markdown-body" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true"></div>
       </div>
       <div class="splitter" id="splitEditor" role="separator" aria-orientation="vertical" title="Arrastra para redimensionar editor / vista previa"></div>
-      <div id="preview" class="preview markdown-body" aria-live="polite"></div>
+      <div id="preview" tabindex="-1" class="preview markdown-body" aria-live="polite"></div>
     </div>
 
     <div class="statusbar">

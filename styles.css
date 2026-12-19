@@ -226,7 +226,7 @@ body[data-theme=aero]    { --logo-light:#74ef86; --logo-deep:#00aed8 }
   content:"";
   position:absolute;
   inset:0;
-  mask:url("assets/galitor.png") center/contain no-repeat;
+  mask:url("assets/galitor.png?v=1.1.3") center/contain no-repeat;
   pointer-events:none;
 }
 .brand-mark::before {
@@ -1395,6 +1395,24 @@ dialog::backdrop { background:#03102066; backdrop-filter:blur(5px) }
   .doc-title-input { flex-basis:100% }
   .editor-head { justify-content:space-between }
 }
+/* Lectura a pantalla completa, con el mismo tema y sin controles de edición. */
+.workspace:not(.view-preview) #present { display:none }
+#present span { margin-right:5px }
+.presenting :is(.topbar,.sidebar,.splitter,.editor-head,.toolbar,.statusbar,.copy-btn,#toast,#imageSize),
+body.presenting::before,body.presenting::after { display:none }
+body.presenting .workspace { margin:0; grid-template-columns:minmax(0,1fr) }
+.presenting .editor-pane,.presenting .panes {
+  margin:0; border:0; border-radius:0; background:none; box-shadow:none; backdrop-filter:none;
+}
+.presenting #preview {
+  width:100%; height:100%; border:none; border-radius:0; outline:none;
+  padding:clamp(28px,6vh,80px) max(6vw, (100vw - 820px)/2) 12vh;
+  font-size:clamp(1.06rem,1.4vw,1.28rem);
+  line-height:1.8; background:var(--bg-soft); scrollbar-width:none;
+}
+.presenting #preview img { cursor:auto }
+.presenting #preview::backdrop { background:var(--bg-soft) }
+
 /* La marca viaja desde el centro hasta su posición real en la cabecera. */
 .opening .topbar::before,.intro-curtain {
   position:absolute; inset:-1px auto auto -1px; width:100vw; height:100dvh;

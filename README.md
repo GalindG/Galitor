@@ -11,6 +11,7 @@ Hecho por **Guillermo Galindo López**.
 - **Markdown + vista previa en vivo** en un diseño dividido.
 - **Editor visual** para dar formato sin escribir la sintaxis a mano.
 - **Árbol de documentos** con búsqueda, carpetas anidadas y animaciones que respetan la preferencia de movimiento reducido.
+- **Modo Presentación** en la vista previa para leer a pantalla completa sin controles. Sal con Esc o doble clic.
 - **Índice** para saltar a cualquier título del documento y **modo de concentración** con el botón ⛶. Pulsa Esc para salir.
 - **Nuevo** crea documentos y carpetas. Puedes importar archivos y quitar documentos de la biblioteca sin borrar los originales del disco.
 - **Borradores locales** en el navegador. Pulsa **Guardar** para escribir los cambios en disco.
@@ -172,7 +173,7 @@ Compilar el instalador:
 El resultado queda en:
 
 ```text
-dist\Galitor-Setup-1.1.1.exe
+dist\Galitor-Setup-1.1.3.exe
 ```
 
 ## Notas
