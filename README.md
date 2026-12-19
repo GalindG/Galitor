@@ -164,7 +164,11 @@ pyinstaller --noconfirm --clean --onefile --noconsole ^
 Compilar el instalador:
 
 ```powershell
-"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\Galitor.iss
+# Instalación normal de Inno Setup
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\Galitor.iss
+
+# Si Inno Setup se instaló solo para tu usuario
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\Galitor.iss
 ```
 
 El resultado queda en:
